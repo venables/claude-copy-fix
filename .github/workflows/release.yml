@@ -16,7 +16,7 @@ jobs:
       url: ${{ steps.package.outputs.url }}
       sha: ${{ steps.package.outputs.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -98,7 +98,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout tap
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: venables/homebrew-tap
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
