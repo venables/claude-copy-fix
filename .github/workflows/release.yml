@@ -1,0 +1,132 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-14
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      url: ${{ steps.package.outputs.url }}
+      sha: ${{ steps.package.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Build universal binary
+        run: |
+          set -euo pipefail
+          cargo build --release --target aarch64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
+          lipo -create -output ccfix \
+            target/aarch64-apple-darwin/release/ccfix \
+            target/x86_64-apple-darwin/release/ccfix
+          lipo -info ccfix
+          ./ccfix --version
+
+      - name: Package tarball
+        id: package
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          asset="ccfix-${TAG}-macos-universal.tar.gz"
+          tar -czf "$asset" ccfix
+          sha=$(shasum -a 256 "$asset" | cut -d' ' -f1)
+          url="https://github.com/venables/claude-copy-fix/releases/download/${TAG}/${asset}"
+          {
+            echo "version=$version"
+            echo "asset=$asset"
+            echo "url=$url"
+            echo "sha=$sha"
+          } >> "$GITHUB_OUTPUT"
+          echo "built $asset (sha256 $sha)"
+
+      - name: Extract changelog section
+        id: notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          notes=""
+          if [[ -f CHANGELOG.md ]]; then
+            notes=$(awk -v v="$version" '
+              $0 ~ "^## \\[" v "\\]" {flag=1; next}
+              flag && /^## \[/ {exit}
+              flag {print}
+            ' CHANGELOG.md)
+          fi
+
+          if [[ -z "${notes//[[:space:]]/}" ]]; then
+            echo "no CHANGELOG entry for $version, falling back to auto-generated notes" >&2
+            echo "body=" >> "$GITHUB_OUTPUT"
+          else
+            {
+              echo "body<<__EOF__"
+              echo "$notes"
+              echo "__EOF__"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          NOTES: ${{ steps.notes.outputs.body }}
+          ASSET: ${{ steps.package.outputs.asset }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$NOTES" ]]; then
+            gh release create "$TAG" --title "$TAG" --notes "$NOTES" "$ASSET"
+          else
+            gh release create "$TAG" --title "$TAG" --generate-notes "$ASSET"
+          fi
+
+  bump:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout tap
+        uses: actions/checkout@v4
+        with:
+          repository: venables/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+
+      - name: Update formula
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+          URL: ${{ needs.release.outputs.url }}
+          SHA: ${{ needs.release.outputs.sha }}
+        run: |
+          set -euo pipefail
+          sed -i \
+            -e "s|^  url .*|  url \"$URL\"|" \
+            -e "s|^  sha256 .*|  sha256 \"$SHA\"|" \
+            -e "s|^  version .*|  version \"$VERSION\"|" \
+            Formula/ccfix.rb
+
+      - name: Commit and push
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/ccfix.rb
+          if git diff --cached --quiet; then
+            echo "no changes to commit"
+            exit 0
+          fi
+          git commit -m "ccfix: bump to ${VERSION}"
+          git push
