@@ -1,0 +1,6 @@
+Some intro paragraph that
+got wrapped.
+
+> A quoted block that the terminal
+> wrapped across multiple
+> rows here.

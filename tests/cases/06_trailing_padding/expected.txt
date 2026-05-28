@@ -1,0 +1,1 @@
+A line with trailing padding spaces. That continues right here.

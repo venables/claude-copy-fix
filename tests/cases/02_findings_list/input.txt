@@ -1,0 +1,5 @@
+- First finding that runs a little long and
+  wraps onto a second line.
+- Second finding with some       merged padding in
+  the middle of it.
+- Third short finding.

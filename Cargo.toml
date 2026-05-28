@@ -1,0 +1,19 @@
+[package]
+name = "claude-copy-fix"
+version = "0.1.0"
+edition = "2021"
+description = "Un-wrap and clean up text copied out of the Claude Code terminal UI"
+license = "MIT"
+
+[[bin]]
+name = "ccfix"
+path = "src/main.rs"
+
+[lib]
+name = "claude_copy_fix"
+path = "src/lib.rs"
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true

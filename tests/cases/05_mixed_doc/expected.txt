@@ -1,0 +1,8 @@
+## Summary of the review
+
+The overall approach is sound but there are a couple of issues worth calling out before merge.
+
+1. The retry loop can spin forever when the server returns 429 without a Retry-After header.
+2. Log lines leak the bearer token at debug level.
+
+> Note: items 1 and 2 are independent; fix them in separate commits.
